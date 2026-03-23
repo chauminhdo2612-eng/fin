@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Quản lý Danh mục Đầu tư - Phúc Anh</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .card-title {
+            font-weight: 500;
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        h2, h3 {
+            font-weight: 700;
+        }
+        .table th {
+            font-weight: 600;
+            color: #495057;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="/">FinTracker</a>
+        <div class="d-flex align-items-center">
+            <span class="text-light me-3">Xin chào, <strong>{{ session['username'] }}</strong>!</span>
+            <a href="/history" class="btn btn-sm btn-outline-info me-2">Lịch sử HĐ</a>
+            <a href="/logout" class="btn btn-sm btn-danger">Đăng xuất</a>
+        </div>
+    </div>
+</nav>
+<div class="container mt-5">
+    <h2 class="mb-4 text-dark">Bảng Điều Khiển Danh Mục Đầu Tư</h2>
+
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-white bg-primary mb-3 shadow-sm border-0">
+                <div class="card-body">
+                    <h5 class="card-title">Tổng Tài Sản</h5>
+                    <h3>${{ "%.2f"|format(total_current_value) }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white {{ 'bg-success' if total_profit >= 0 else 'bg-danger' }} mb-3 shadow-sm border-0">
+                <div class="card-body">
+                    <h5 class="card-title">Tổng Lợi Nhuận</h5>
+                    <h3>${{ "%.2f"|format(total_profit) }} ({{ "%.2f"|format(total_profit_pct) }}%)</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-dark bg-warning mb-3 shadow-sm border-0">
+                <div class="card-body">
+                    <h5 class="card-title">Tăng trưởng tốt nhất</h5>
+                    <p class="mb-0 fs-5">{{ best_perf.symbol if best_perf else 'Chưa có' }}: <br>
+                        <strong>{{ "%.2f"|format(best_perf.profit_loss_pct) if best_perf else '0' }}%</strong>
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white bg-secondary mb-3 shadow-sm border-0">
+                <div class="card-body">
+                    <h5 class="card-title">Giảm nhiều nhất</h5>
+                    <p class="mb-0 fs-5">{{ worst_perf.symbol if worst_perf else 'Chưa có' }}: <br>
+                        <strong>{{ "%.2f"|format(worst_perf.profit_loss_pct) if worst_perf else '0' }}%</strong>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card mb-4 shadow-sm border-0">
+                <div class="card-header bg-white fw-bold">Thêm Giao Dịch Mới</div>
+                <div class="card-body">
+                    <form action="/add" method="POST">
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold">Phân loại tài sản</label>
+                            <select name="asset_type" class="form-select">
+                                <option value="Stock">Cổ phiếu</option>
+                                <option value="Crypto">Tiền điện tử (Crypto)</option>
+                                <option value="Gold">Vàng</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold">Mã tài sản (VD: FPT, BTC, SJC)</label>
+                            <input type="text" name="symbol" class="form-control" placeholder="Nhập mã..." required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold">Giá mua ($)</label>
+                            <input type="number" step="0.01" name="buy_price" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold">Số lượng</label>
+                            <input type="number" step="0.01" name="quantity" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold">Ngày giao dịch</label>
+                            <input type="date" name="buy_date" class="form-control" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-bold">Ghi nhận giao dịch</button>
+                    </form>
+                </div>
+            </div>
+            
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <canvas id="allocationChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white fw-bold">Chi Tiết Danh Mục</div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Loại</th>
+                                    <th>Mã</th>
+                                    <th>Số lượng</th>
+                                    <th>Giá mua</th>
+                                    <th>Giá hiện tại</th>
+                                    <th>Lãi / Lỗ</th>
+                                    <th class="pe-3 text-center">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in portfolio %}
+                                <tr>
+                                    <td class="ps-3"><span class="badge bg-info text-dark">{{ item.asset_type }}</span></td>
+                                    <td class="fw-bold">{{ item.symbol }}</td>
+                                    <td>{{ item.quantity }}</td>
+                                    <td>${{ "%.2f"|format(item.buy_price) }}</td>
+                                    <td>${{ "%.2f"|format(item.current_price) }}</td>
+                                    <td class="fw-bold {{ 'text-success' if item.profit_loss >= 0 else 'text-danger' }}">
+                                        {{ "+" if item.profit_loss > 0 else "" }}${{ "%.2f"|format(item.profit_loss) }} 
+                                        <br>
+                                        <small>({{ "+" if item.profit_loss_pct > 0 else "" }}{{ "%.2f"|format(item.profit_loss_pct) }}%)</small>
+                                    </td>
+                                    <td class="pe-3 text-center">
+                                        <a href="/delete/{{ item.id }}" class="btn btn-sm btn-outline-danger">Xóa</a>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 text-muted">Danh mục trống. Hãy thêm giao dịch đầu tiên!</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const ctx = document.getElementById('allocationChart').getContext('2d');
+    
+    Chart.defaults.font.family = "'Inter', sans-serif";
+    
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Cổ phiếu', 'Crypto', 'Vàng'],
+            datasets: [{
+                data: [
+                    {{ asset_allocation['Stock'] }}, 
+                    {{ asset_allocation['Crypto'] }}, 
+                    {{ asset_allocation['Gold'] }}
+                ],
+                backgroundColor: ['#0d6efd', '#20c997', '#ffc107'],
+                borderWidth: 0,
+                hoverOffset: 4
+            }]
+        },
+        options: {
+            plugins: { 
+                title: { 
+                    display: true, 
+                    text: 'Phân bổ Tài sản',
+                    font: { size: 16, weight: 'bold' }
+                },
+                legend: {
+                    position: 'bottom'
+                }
+            },
+            cutout: '70%'
+        }
+    });
+</script>
+</body>
+</html>
